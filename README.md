@@ -4,13 +4,31 @@ Windows x64 桌面小工具：后台统计每个按键的敲击次数，展示�
 7 天趋势、月度热力日历、热门按键排行；右下角像素风迷你浮窗 + 托盘常驻，
 支持开机自启。只记按键**次数**，不记录输入内容；数据全在本机、离线运行。
 
+## 界面预览
+
+| 热力图（默认奶白配色） | 趋势视图（多图表） |
+|:---:|:---:|
+| ![热力图](docs/screenshots/gui_tab0.png) | ![趋势视图](docs/screenshots/gui_tab1.png) |
+| 月度热力日历 | 热门按键排行 |
+| ![月历](docs/screenshots/gui_tab2.png) | ![排行](docs/screenshots/gui_tab3.png) |
+
+樱花粉配色（4 套浅色系配色之一，支持自定义键帽/柱色）：
+
+| 热力图 · 樱花粉 | 趋势 · 樱花粉 |
+|:---:|:---:|
+| ![樱花粉热力图](docs/screenshots/gui_theme_pink_heat.png) | ![樱花粉趋势](docs/screenshots/gui_theme_pink_trend.png) |
+
+迷你浮窗（右下角常驻，像素风，今日敲击大数字 + 近 7 天迷你柱）：
+
+![浮窗](docs/screenshots/floatbar.png)
+
 ## 运行
 
 - 解压即用：双击 `dist\dada\dada.exe`（无需装 Python）。
 - 开发模式：`D:\anaconda3\python.exe src\app\gui.py`（需先 `pip install PyQt6`；
   导入 PyQt6 前必须先 `import src.app.qt_env`，见文件头注释）。
 
-## 界面
+## 界面说明
 
 - 主窗口：热力图 / 趋势视图 / 月历 / 按键排行四页签；顶栏可切 6 种键盘布局、
   3 种统计范围、4 套浅色系配色，勾选开机自启。
