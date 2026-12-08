@@ -50,11 +50,25 @@ class TestLayouts(unittest.TestCase):
         names = build_vk_names(load_layouts())
         self.assertEqual(names[0x41], 'A')
         self.assertEqual(names[0x20], 'Space')
+        # 鼠标虚拟键也在名称表里（排行/提示用）
+        from src.driver.kbd_hook import (VK_MOUSE_L, VK_MOUSE_R, VK_MOUSE_M,
+                                         VK_MOUSE_WHEEL)
+        self.assertEqual(names[VK_MOUSE_L], '鼠标左键')
+        self.assertEqual(names[VK_MOUSE_R], '鼠标右键')
+        self.assertEqual(names[VK_MOUSE_M], '鼠标中键')
+        self.assertEqual(names[VK_MOUSE_WHEEL], '滚轮滚动')
         # 默认主题（蜜桃橘）：冷端奶油、热端柔和橘（不再是刺眼大红）
         self.assertEqual(heat_color(0.0).name(), '#f3ead9')
         self.assertEqual(heat_color(1.0).name(), '#ff9671')
         self.assertEqual(heat_color(1.0, '天空蓝').name(), '#5ea4f5')
         heat_color(2.0)  # 越界不炸即可
+
+    def test_wheel_ticks(self):
+        from src.driver.kbd_hook import wheel_ticks
+        self.assertEqual(wheel_ticks(120 << 16), 1)    # 上滚一格
+        self.assertEqual(wheel_ticks(((-120) & 0xFFFF) << 16), 1)  # 下滚一格（DWORD 无符号）
+        self.assertEqual(wheel_ticks(240 << 16), 2)    # 一次两格
+        self.assertEqual(wheel_ticks(40 << 16), 1)     # 高分辨率滚轮不足一格按 1 计
 
 
 class TestMainWindowOffscreen(unittest.TestCase):
@@ -185,6 +199,25 @@ class TestMainWindowOffscreen(unittest.TestCase):
         self.assertEqual(len(line_data), 7)
         self.assertTrue(all(v is None for _, v in line_data[:-1]))
         self.assertEqual(line_data[-1][1], 3)
+
+    def test_heatmap_mouse_cells(self):
+        # 喂鼠标事件：热力图出现 4 个鼠标格，顶栏今日累计拆出鼠标数
+        from datetime import datetime, time, date
+        from src.driver.kbd_hook import (VK_MOUSE_L, VK_MOUSE_R, VK_MOUSE_M,
+                                         VK_MOUSE_WHEEL)
+        ts = datetime.combine(date.today(), time(10, 0, 0)).timestamp()
+        self.counter.ingest([(ts, VK_MOUSE_L), (ts + 1, VK_MOUSE_L),
+                             (ts + 2, VK_MOUSE_WHEEL)])
+        self.win.tabs.setCurrentIndex(0)
+        self.win.range_combo.setCurrentIndex(0)  # 今日
+        self.win.refresh_views()
+        self.win.show()
+        self.win.heatmap.grab()  # 强制渲染一帧（offscreen 下 repaint 不触发 paintEvent）
+        cell_vks = {k['vk'] for _, k in self.win.heatmap._cells}
+        self.assertLessEqual({VK_MOUSE_L, VK_MOUSE_R, VK_MOUSE_M,
+                              VK_MOUSE_WHEEL}, cell_vks)
+        self.assertIn('鼠标 3', self.win.today_label.text())
+        self.win.hide()
 
 
 if __name__ == '__main__':

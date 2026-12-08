@@ -19,7 +19,7 @@ from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QHBoxLayout,
 
 from src.app.floatbar import FloatBar
 from src.app.widgets import (CalendarWidget, HeatmapWidget, RankWidget,
-                             TrendPage, THEMES, DEFAULT_THEME,
+                             TrendPage, THEMES, DEFAULT_THEME, MOUSE_NAMES,
                              build_vk_names, load_layouts)
 from src.driver.kbd_hook import KeyboardHook
 from src.driver.storage import Storage
@@ -96,7 +96,7 @@ class MainWindow(QMainWindow):
         self._layouts = load_layouts()
         self._vk_names = build_vk_names(self._layouts)
 
-        self.setWindowTitle('哒哒 — 键盘敲击统计')
+        self.setWindowTitle('哒哒 — 键鼠敲击统计')
         self.resize(980, 560)
 
         # 顶栏：布局切换 + 统计范围 + 今日累计
@@ -284,7 +284,10 @@ class MainWindow(QMainWindow):
 
     def refresh_views(self):
         self._refresh_floatbar()
-        self.today_label.setText(f"今日累计：{self._storage.day_total(self._today())} 次")
+        today_counts = self._storage.day_counts(self._today())
+        mouse_total = sum(n for vk, n in today_counts.items() if vk in MOUSE_NAMES)
+        self.today_label.setText(
+            f"今日累计：{sum(today_counts.values())} 次（鼠标 {mouse_total}）")
         idx = self.tabs.currentIndex()
         if idx == 0:
             self._refresh_heatmap()

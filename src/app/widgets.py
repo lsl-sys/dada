@@ -14,6 +14,30 @@ from PyQt6.QtGui import QColor, QFont, QPainter, QPen
 from PyQt6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QToolTip,
                                QVBoxLayout, QWidget)
 
+from src.driver.kbd_hook import (VK_MOUSE_L, VK_MOUSE_R, VK_MOUSE_M,
+                                 VK_MOUSE_WHEEL)
+
+MOUSE_NAMES = {
+    VK_MOUSE_L: '鼠标左键',
+    VK_MOUSE_R: '鼠标右键',
+    VK_MOUSE_M: '鼠标中键',
+    VK_MOUSE_WHEEL: '滚轮滚动',
+}
+MOUSE_VKS = tuple(MOUSE_NAMES)
+
+# 热力图右侧小鼠标的单元布局（单位制，随键盘 scale 缩放）：
+# 3.6 × 5.4 的小鼠标，左右键帽 + 滚轮条 + 中键小块
+MOUSE_GAP_U = 1.2    # 与键盘的间距
+MOUSE_W_U = 3.6
+MOUSE_H_U = 5.4
+_MOUSE_CELLS = [
+    # (x, y, w, h, vk, 短标签)
+    (0.20, 0.20, 1.35, 2.20, VK_MOUSE_L, 'L'),
+    (2.05, 0.20, 1.35, 2.20, VK_MOUSE_R, 'R'),
+    (1.57, 0.45, 0.46, 1.60, VK_MOUSE_WHEEL, ''),
+    (1.37, 2.60, 0.86, 0.60, VK_MOUSE_M, 'M'),
+]
+
 # 布局 JSON 路径：打包后从 PyInstaller 解包目录读（--add-data 带进去），开发态读源码目录
 import sys as _sys
 if getattr(_sys, 'frozen', False):
@@ -118,11 +142,12 @@ def load_layouts():
 
 
 def build_vk_names(layouts):
-    """从布局并集构建 vk→显示名，供排行等视图查表。"""
+    """从布局并集构建 vk→显示名，供排行等视图查表；并入鼠标虚拟键名。"""
     names = {}
     for lay in layouts:
         for k in lay['keys']:
             names.setdefault(k['vk'], k['label'])
+    names.update(MOUSE_NAMES)
     return names
 
 
@@ -165,10 +190,12 @@ class HeatmapWidget(QWidget):
             p.end()
             return
         lw, lh = self._layout['width'], self._layout['height']
-        scale = int(min((self.width() - 24) / lw, (self.height() - 24) / lh))
+        # 键盘右侧带一只小鼠标：宽度一并参与缩放计算
+        total_w = lw + MOUSE_GAP_U + MOUSE_W_U
+        scale = int(min((self.width() - 24) / total_w, (self.height() - 24) / lh))
         if scale < 8:
             scale = 8
-        ox = (self.width() - lw * scale) / 2
+        ox = (self.width() - total_w * scale) / 2
         oy = (self.height() - lh * scale) / 2
         vmax = max(self._counts.values()) if self._counts else 0
         p.setFont(_font('Consolas', max(9, int(scale * 0.36))))
@@ -181,7 +208,36 @@ class HeatmapWidget(QWidget):
             draw_bevel(p, rect, heat_color(ratio, self._theme), border=max(1, scale // 14))
             p.setPen(INK)
             p.drawText(rect, Qt.AlignmentFlag.AlignCenter, k['label'])
+        self._paint_mouse(p, ox + (lw + MOUSE_GAP_U) * scale, oy, scale)
         p.end()
+
+    def _paint_mouse(self, p, mx, oy, scale):
+        """键盘右侧的小鼠标：左右键/中键/滚轮四个热力格。
+        鼠标点击量级与键盘不同，单独用自己的 vmax，避免左键把键盘热区全压平。"""
+        my = oy + (self._layout['height'] - MOUSE_H_U) * scale / 2
+        border = max(1, scale // 14)
+        # 鼠标身（底板，中性色）
+        body = QRect(round(mx + 0.10 * scale) + 1, round(my + 0.10 * scale) + 1,
+                     round(3.40 * scale) - 2, round(5.20 * scale) - 2)
+        draw_bevel(p, body, QColor(0xF3, 0xEA, 0xD9), border=border)
+        mvmax = max((self._counts.get(vk, 0) for vk in MOUSE_VKS), default=0)
+        for x, y, w, h, vk, label in _MOUSE_CELLS:
+            rect = QRect(round(mx + x * scale) + 1, round(my + y * scale) + 1,
+                         round(w * scale) - 2, round(h * scale) - 2)
+            cell = {'vk': vk, 'label': MOUSE_NAMES[vk]}
+            self._cells.append((rect, cell))
+            cnt = self._counts.get(vk, 0)
+            ratio = math.sqrt(cnt / mvmax) if mvmax else 0.0
+            draw_bevel(p, rect, heat_color(ratio, self._theme), border=border)
+            if label:
+                p.setPen(INK)
+                p.drawText(rect, Qt.AlignmentFlag.AlignCenter, label)
+        # 图注
+        p.setPen(SUBINK)
+        p.setFont(_font(size=max(9, int(scale * 0.30))))
+        p.drawText(QRect(round(mx), round(my + MOUSE_H_U * scale) + 2,
+                         round(MOUSE_W_U * scale), 16),
+                   Qt.AlignmentFlag.AlignCenter, '鼠标')
 
     def mouseMoveEvent(self, event):
         pos = event.position().toPoint()
