@@ -46,23 +46,33 @@ class Storage:
             "SELECT vk, count FROM keystrokes WHERE day = ?", (day,))
         return dict(cur.fetchall())
 
-    def day_total(self, day):
+    # 键盘/鼠标分口径：鼠标虚拟键 ≥0x1000（见 driver.kbd_hook），查询按 vk 区间过滤
+    _KIND_SQL = {'all': '', 'kbd': ' AND vk < 4096', 'mouse': ' AND vk >= 4096'}
+
+    def _kind(self, kind):
+        return self._KIND_SQL.get(kind, '')
+
+    def day_total(self, day, kind='all'):
+        cond = self._kind(kind)
         cur = self._conn.execute(
-            "SELECT COALESCE(SUM(count), 0) FROM keystrokes WHERE day = ?", (day,))
+            "SELECT COALESCE(SUM(count), 0) FROM keystrokes WHERE day = ?" + cond,
+            (day,))
         return cur.fetchone()[0]
 
-    def range_totals(self, start_day, end_day):
+    def range_totals(self, start_day, end_day, kind='all'):
         """[start, end] 闭区间 [(day, total)]，供 7 天趋势。"""
+        cond = self._kind(kind)
         cur = self._conn.execute(
-            "SELECT day, SUM(count) FROM keystrokes WHERE day BETWEEN ? AND ? "
-            "GROUP BY day ORDER BY day", (start_day, end_day))
+            "SELECT day, SUM(count) FROM keystrokes WHERE day BETWEEN ? AND ?" + cond +
+            " GROUP BY day ORDER BY day", (start_day, end_day))
         return cur.fetchall()
 
-    def month_counts(self, month_prefix):
+    def month_counts(self, month_prefix, kind='all'):
         """month_prefix='YYYY-MM' → {day: total}，供热力日历。"""
+        cond = self._kind(kind)
         cur = self._conn.execute(
-            "SELECT day, SUM(count) FROM keystrokes WHERE day LIKE ? GROUP BY day",
-            (month_prefix + '-%',))
+            "SELECT day, SUM(count) FROM keystrokes WHERE day LIKE ?" + cond +
+            " GROUP BY day", (month_prefix + '-%',))
         return dict(cur.fetchall())
 
     def top_keys(self, day=None, limit=10):
@@ -90,11 +100,12 @@ class Storage:
             "SELECT vk, SUM(count) FROM keystrokes GROUP BY vk")
         return dict(cur.fetchall())
 
-    def weekday_totals(self):
+    def weekday_totals(self, kind='all'):
         """按星期几聚合历史总量 [周一..周日]，供趋势页"星期几分布"图。"""
+        cond = self._kind(kind)
         cur = self._conn.execute(
             "SELECT CAST(strftime('%w', day) AS INTEGER) w, SUM(count) "
-            "FROM keystrokes GROUP BY w")
+            "FROM keystrokes WHERE 1=1" + cond + " GROUP BY w")
         out = [0] * 7
         for w, t in cur.fetchall():
             out[(w + 6) % 7] = t  # sqlite %w: 0=周日 → 转成周一开头

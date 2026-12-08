@@ -113,7 +113,7 @@ class TestMainWindowOffscreen(unittest.TestCase):
         self._feed()
         for i in range(3):
             self.win.range_combo.setCurrentIndex(i)  # 今日/近7天/全部 不炸
-        self.assertIn('今日累计：', self.win.today_label.text())
+        self.assertIn('今日：键盘', self.win.today_label.text())
 
     def test_calendar_shift_month(self):
         y0 = self.win.calendar._year
@@ -135,9 +135,10 @@ class TestMainWindowOffscreen(unittest.TestCase):
         self.assertFalse(self.win.floatbar._autostart_on)
 
     def test_floatbar_stats(self):
-        self._feed()  # 今天打 3 键
+        self._feed()  # 今天打 3 键（键盘口径）
         self.win.refresh_views()
         self.assertEqual(self.win.floatbar._today, 3)
+        self.assertEqual(self.win.floatbar._mouse, 0)
         self.assertEqual(len(self.win.floatbar._week), 7)
         self.assertEqual(self.win.floatbar._week[-1], 3)
 
@@ -177,11 +178,13 @@ class TestMainWindowOffscreen(unittest.TestCase):
             self.assertEqual(self.win.heatmap._theme, name)
 
     def test_trend_snapshot(self):
-        self._feed()  # 2026-12-08（周二）打 3 键
+        self._feed()  # 2026-12-08（周二）打 3 键（纯键盘，无鼠标）
         self.win.tabs.setCurrentIndex(1)
         self.win.refresh_views()
         snap = self.win.trend
         self.assertEqual(snap.card_today._value.text(), '3')
+        # 键盘/鼠标分口径：键盘卡大数字是键盘数，鼠标数在副行
+        self.assertEqual(snap.card_today._sub.text(), '鼠标 0')
         # 今天打 3 键 → weekday 分布里"今天对应的星期几"为 3
         from datetime import date
         self.assertEqual(self.storage.weekday_totals()[date.today().weekday()], 3)
@@ -190,6 +193,8 @@ class TestMainWindowOffscreen(unittest.TestCase):
         self.assertEqual(len(line_data), 7)
         self.assertTrue(all(v is None for _, v in line_data[:-1]))
         self.assertEqual(line_data[-1][1], 3)
+        # 鼠标序列同窗口，今天 0
+        self.assertEqual(snap.line._data2[-1][1], 0)
 
     def test_heatmap_mouse_cells(self):
         # 喂鼠标事件：热力图出现 3 个鼠标格，顶栏今日累计拆出鼠标数

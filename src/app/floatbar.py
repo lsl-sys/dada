@@ -33,6 +33,7 @@ class FloatBar(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, False)
         self.setFixedSize(W, H)
         self._today = 0
+        self._mouse = 0
         self._week = []      # [int]，近 7 天总量（无记录日补 0，迷你图不区分断线）
         self._theme = THEMES[DEFAULT_THEME]
         self._press_pos = None
@@ -43,9 +44,10 @@ class FloatBar(QWidget):
 
     # ---- 对外接口 ----
 
-    def set_stats(self, today, week):
-        self._today = today
-        self._week = list(week)
+    def set_stats(self, today, week, mouse=0):
+        self._today = today      # 键盘口径
+        self._mouse = mouse      # 鼠标今日（小字另标）
+        self._week = list(week)  # 键盘口径
         self.update()
 
     def set_theme(self, theme):
@@ -139,7 +141,8 @@ class FloatBar(QWidget):
                    f'{self._today:,}')
         p.setFont(_font('Microsoft YaHei', 11, bold=True))
         p.setPen(SUBINK)
-        p.drawText(QRect(12, 40, 110, 18), Qt.AlignmentFlag.AlignLeft, '今日敲击')
+        p.drawText(QRect(12, 40, 116, 18), Qt.AlignmentFlag.AlignLeft,
+                   f'今日键盘  鼠 {self._mouse}')
 
         # 近 7 天迷你趋势：2px 间隔小柱，贴着右半边底部
         # sqrt 缩放（与热力图同规则）：否则"今天爆量"的日子会把前几天压成看不见的小点

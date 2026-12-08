@@ -23,16 +23,30 @@ MOUSE_NAMES = {
 }
 MOUSE_VKS = tuple(MOUSE_NAMES)
 
-# 热力图右侧小鼠标的单元布局（单位制，随键盘 scale 缩放）：
-# 3.6 × 5.4 的小鼠标，左右键帽 + 中键小块（滚轮只记按下，滚动不计）
-MOUSE_GAP_U = 1.2    # 与键盘的间距
+# 热力图右侧的像素风小鼠标：6×9 像素剪影（阶梯角勾出弧度），
+# L/R 区按左右键热力着色，M 块按中键，掌托区中性色（滚轮只记按下，滚动不计）。
+# 与键盘的间距 1.2 单位，宽度按 3.6 单位参与整体缩放。
+MOUSE_GAP_U = 1.2
 MOUSE_W_U = 3.6
 MOUSE_H_U = 5.4
-_MOUSE_CELLS = [
-    # (x, y, w, h, vk, 短标签)
-    (0.20, 0.20, 1.45, 2.20, VK_MOUSE_L, 'L'),
-    (1.95, 0.20, 1.45, 2.20, VK_MOUSE_R, 'R'),
-    (1.37, 2.60, 0.86, 0.60, VK_MOUSE_M, 'M'),
+_MOUSE_PIXELS = [
+    '.LLRR.',
+    'LLMMRR',
+    'LLMMRR',
+    'LLLRRR',
+    'LLLRRR',
+    'BBBBBB',
+    'BBBBBB',
+    'BBBBBB',
+    '.BBBB.',
+]
+_MOUSE_REGION_VK = {'L': VK_MOUSE_L, 'R': VK_MOUSE_R, 'M': VK_MOUSE_M}
+# 悬停 tooltip 的命中区（c0, r0, 宽, 高, vk），单位 = 像素格；
+# M 放最前——它与 L/R 的外接框有重叠，命中测试按序先匹配
+_MOUSE_REGIONS = [
+    (2, 1, 2, 2, VK_MOUSE_M),
+    (0, 0, 3, 5, VK_MOUSE_L),
+    (3, 0, 3, 5, VK_MOUSE_R),
 ]
 
 # 布局 JSON 路径：打包后从 PyInstaller 解包目录读（--add-data 带进去），开发态读源码目录
@@ -209,31 +223,54 @@ class HeatmapWidget(QWidget):
         p.end()
 
     def _paint_mouse(self, p, mx, oy, scale):
-        """键盘右侧的小鼠标：左右键/中键/滚轮四个热力格。
+        """键盘右侧的像素风小鼠标：6×9 剪影，先描深棕轮廓再填色。
         鼠标点击量级与键盘不同，单独用自己的 vmax，避免左键把键盘热区全压平。"""
-        my = oy + (self._layout['height'] - MOUSE_H_U) * scale / 2
-        border = max(1, scale // 14)
-        # 鼠标身（底板，中性色）
-        body = QRect(round(mx + 0.10 * scale) + 1, round(my + 0.10 * scale) + 1,
-                     round(3.40 * scale) - 2, round(5.20 * scale) - 2)
-        draw_bevel(p, body, QColor(0xF3, 0xEA, 0xD9), border=border)
+        rows = _MOUSE_PIXELS
+        cs = max(3, int(scale * 0.40))            # 单像素边长（6×9 ≈ 2.4×3.6 键位单位）
+        mh = len(rows) * cs
+        my = oy + (self._layout['height'] * scale - mh) / 2
         mvmax = max((self._counts.get(vk, 0) for vk in MOUSE_VKS), default=0)
-        for x, y, w, h, vk, label in _MOUSE_CELLS:
-            rect = QRect(round(mx + x * scale) + 1, round(my + y * scale) + 1,
-                         round(w * scale) - 2, round(h * scale) - 2)
-            cell = {'vk': vk, 'label': MOUSE_NAMES[vk]}
-            self._cells.append((rect, cell))
-            cnt = self._counts.get(vk, 0)
-            ratio = math.sqrt(cnt / mvmax) if mvmax else 0.0
-            draw_bevel(p, rect, heat_color(ratio, self._theme), border=border)
-            if label:
-                p.setPen(INK)
-                p.drawText(rect, Qt.AlignmentFlag.AlignCenter, label)
-        # 图注
+        body = QColor(0xF3, 0xEA, 0xD9)           # 掌托区中性色（= 热力冷端）
+
+        def filled(r, c):
+            return 0 <= r < len(rows) and 0 <= c < 6 and rows[r][c] != '.'
+
+        # 第一遍：填色格的八邻域空格补 INK，勾出像素剪影轮廓
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(INK)
+        for r, row in enumerate(rows):
+            for c, ch in enumerate(row):
+                if ch == '.':
+                    continue
+                for dr in (-1, 0, 1):
+                    for dc in (-1, 0, 1):
+                        if not filled(r + dr, c + dc):
+                            p.drawRect(round(mx + (c + dc) * cs),
+                                       round(my + (r + dr) * cs), cs, cs)
+        # 第二遍：填色（L/R/M 按各自热力，掌托中性色）
+        for r, row in enumerate(rows):
+            for c, ch in enumerate(row):
+                if ch == '.':
+                    continue
+                vk = _MOUSE_REGION_VK.get(ch)
+                if vk is None:
+                    color = body
+                else:
+                    cnt = self._counts.get(vk, 0)
+                    ratio = math.sqrt(cnt / mvmax) if mvmax else 0.0
+                    color = heat_color(ratio, self._theme)
+                p.setBrush(color)
+                p.drawRect(round(mx + c * cs), round(my + r * cs), cs, cs)
+        # 悬停命中区（tooltip 复用 _cells 机制）
+        for c0, r0, cw, rh, vk in _MOUSE_REGIONS:
+            rect = QRect(round(mx + c0 * cs), round(my + r0 * cs),
+                         cw * cs, rh * cs)
+            self._cells.append((rect, {'vk': vk, 'label': MOUSE_NAMES[vk]}))
+        # 图注（避开剪影外圈的一圈描边像素）
         p.setPen(SUBINK)
         p.setFont(_font(size=max(9, int(scale * 0.30))))
-        p.drawText(QRect(round(mx), round(my + MOUSE_H_U * scale) + 2,
-                         round(MOUSE_W_U * scale), 16),
+        p.drawText(QRect(round(mx) - cs, round(my + mh) + cs + 2,
+                         8 * cs, 16),
                    Qt.AlignmentFlag.AlignCenter, '鼠标')
 
     def mouseMoveEvent(self, event):
@@ -248,13 +285,15 @@ class HeatmapWidget(QWidget):
 
 
 class LineChartWidget(QWidget):
-    """近 7 天折线图：像素方块数据点 + 粗折线。
+    """近 7 天双折线：键盘（主题色主线）+ 鼠标（灰棕细线），左上角带图例。
     data: [(day, total|None)]；历史日无记录 = None（断线 + 下方标"无记录"），
-    今天无记录由调用方填 0 —— 学原作"无记录"语义，但不把今天画成断点。"""
+    今天无记录由调用方填 0 —— 学原作"无记录"语义，但不把今天画成断点。
+    键盘/鼠标共用同一纵轴刻度（诚实比较，不各归各的）。"""
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._data = []
+        self._data = []        # 键盘序列
+        self._data2 = []       # 鼠标序列
         self._line = _hex(THEMES[DEFAULT_THEME]['line'])
         self._accent = _hex(THEMES[DEFAULT_THEME]['accent'])
         self.setMinimumHeight(190)
@@ -265,26 +304,39 @@ class LineChartWidget(QWidget):
         self._accent = _hex(t['accent'])
         self.update()
 
-    def set_data(self, data):
+    def set_data(self, data, data2=None):
         self._data = data
+        self._data2 = data2 or []
         self.update()
 
     def paintEvent(self, event):
         p = QPainter(self)
         paint_bg(p, self.width(), self.height())
         known = [t for _, t in self._data if t is not None]
-        if not known:
+        known2 = [t for _, t in self._data2 if t is not None]
+        if not known and not known2:
             p.setPen(SUBINK)
             p.setFont(_font(size=13))
             p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, '暂无数据')
             p.end()
             return
         n = len(self._data)
-        vmax = max(known) or 1
+        vmax = max(known + known2) or 1
         left, right, top, bottom = 48, 28, 40, 48
         w = self.width() - left - right
         h = self.height() - top - bottom
         slot = w / n
+
+        # 图例：■ 键盘（主题折线色）  ■ 鼠标（灰棕）
+        p.setFont(_font(size=11))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(self._line)
+        p.drawRect(left, 8, 10, 10)
+        p.setBrush(SUBINK)
+        p.drawRect(left + 66, 8, 10, 10)
+        p.setPen(INK)
+        p.drawText(QRect(left + 14, 4, 48, 18), Qt.AlignmentFlag.AlignVCenter, '键盘')
+        p.drawText(QRect(left + 80, 4, 48, 18), Qt.AlignmentFlag.AlignVCenter, '鼠标')
 
         # 像素虚线参考线（25/50/75/100%）
         p.setPen(QPen(GRID, 2, Qt.PenStyle.DashLine))
@@ -298,7 +350,21 @@ class LineChartWidget(QWidget):
         def py(v):
             return int(top + h * (1 - v / vmax))
 
-        # 折线（None 处断开）
+        # 鼠标折线先画（压在底层）：灰棕细线 + 小方块点，不标数字
+        if self._data2:
+            p.setPen(QPen(SUBINK, 2))
+            for i in range(n - 1):
+                a, b = self._data2[i][1], self._data2[i + 1][1]
+                if a is not None and b is not None:
+                    p.drawLine(px(i), py(a), px(i + 1), py(b))
+            for i, (_, total) in enumerate(self._data2):
+                if total is None:
+                    continue
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(SUBINK)
+                p.drawRect(px(i) - 4, py(total) - 4, 8, 8)
+
+        # 键盘折线（None 处断开）
         p.setPen(QPen(self._line, 4))
         for i in range(n - 1):
             a, b = self._data[i][1], self._data[i + 1][1]
@@ -516,16 +582,22 @@ class StatCard(QFrame):
         self.setObjectName('card')
         v = QVBoxLayout(self)
         v.setContentsMargins(14, 10, 14, 12)
-        v.setSpacing(4)
+        v.setSpacing(2)
         t = QLabel(title)
         t.setObjectName('cardTitle')
         self._value = QLabel('—')
         self._value.setObjectName('cardValue')
+        self._sub = QLabel('')       # 副行：鼠标计数等小字
+        self._sub.setObjectName('cardTitle')
         v.addWidget(t)
         v.addWidget(self._value)
+        v.addWidget(self._sub)
 
     def set_value(self, text):
         self._value.setText(text)
+
+    def set_sub(self, text):
+        self._sub.setText(text)
 
     def set_accent(self, color_hex):
         # 强调色随主题变化，只能内联注入（QSS 全局表里没有主题变量）
@@ -543,9 +615,9 @@ class TrendPage(QWidget):
         super().__init__(parent)
         self._theme = DEFAULT_THEME
 
-        self.card_today = StatCard('今日敲击')
-        self.card_week = StatCard('本周敲击')
-        self.card_month = StatCard('本月敲击')
+        self.card_today = StatCard('今日键盘')
+        self.card_week = StatCard('本周键盘')
+        self.card_month = StatCard('本月键盘')
         self.card_peak = StatCard('本月单日最高')
         cards = QHBoxLayout()
         cards.setSpacing(12)
@@ -558,9 +630,9 @@ class TrendPage(QWidget):
 
         left = QVBoxLayout()
         left.setSpacing(6)
-        left.addWidget(self._section('近 7 天趋势'))
+        left.addWidget(self._section('近 7 天趋势（键盘 / 鼠标）'))
         left.addWidget(self.line, 3)
-        left.addWidget(self._section('星期几分布'))
+        left.addWidget(self._section('星期几分布（键盘）'))
         left.addWidget(self.weekday, 2)
 
         right = QVBoxLayout()
@@ -598,12 +670,19 @@ class TrendPage(QWidget):
 
     def set_snapshot(self, snap):
         """snap: {today_total, week_total, month_total, peak:(day,total)|None,
-                  recent7:[(day,total|None)], weekday:[7], top10:[(label,n)]}"""
+                  today_mouse, week_mouse, month_mouse,
+                  recent7:[(day,total|None)], recent7_mouse:[(day,total|None)],
+                  weekday:[7], top10:[(label,n)]}
+        口径约定：xxx_total 为键盘数，鼠标数单独给。"""
         self.card_today.set_value(str(snap['today_total']))
+        self.card_today.set_sub(f"鼠标 {snap.get('today_mouse', 0)}")
         self.card_week.set_value(str(snap['week_total']))
+        self.card_week.set_sub(f"鼠标 {snap.get('week_mouse', 0)}")
         self.card_month.set_value(str(snap['month_total']))
+        self.card_month.set_sub(f"鼠标 {snap.get('month_mouse', 0)}")
         peak = snap.get('peak')
         self.card_peak.set_value(f"{peak[1]}  ({peak[0][5:]})" if peak else '—')
-        self.line.set_data(snap['recent7'])
+        self.card_peak.set_sub('键盘口径')
+        self.line.set_data(snap['recent7'], snap.get('recent7_mouse'))
         self.weekday.set_data(snap['weekday'])
         self.top10.set_data(snap['top10'])

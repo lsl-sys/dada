@@ -244,37 +244,51 @@ class MainWindow(QMainWindow):
     def _refresh_trend(self):
         today = date.today()
         today_s = today.strftime('%Y-%m-%d')
-        # 近 7 天：历史日无记录 → None（折线断点），今天无记录 → 0
+        # 近 7 天：键盘/鼠标两条序列；历史日无记录 → None（折线断点），今天无记录 → 0
         start7 = today - timedelta(days=6)
-        totals = dict(self._storage.range_totals(
-            start7.strftime('%Y-%m-%d'), today_s))
-        recent7 = []
-        for i in range(7):
-            d = (start7 + timedelta(days=i)).strftime('%Y-%m-%d')
-            v = totals.get(d)
-            recent7.append((d, 0 if (v is None and d == today_s) else v))
-        # 本周（周一起）/ 本月（自然月）
+
+        def series(kind):
+            totals = dict(self._storage.range_totals(
+                start7.strftime('%Y-%m-%d'), today_s, kind=kind))
+            out = []
+            for i in range(7):
+                d = (start7 + timedelta(days=i)).strftime('%Y-%m-%d')
+                v = totals.get(d)
+                out.append((d, 0 if (v is None and d == today_s) else v))
+            return out
+
+        recent7 = series('kbd')
+        recent7_mouse = series('mouse')
+        # 本周（周一起）/ 本月（自然月）：键盘、鼠标分开合计
         week_start = (today - timedelta(days=today.weekday())).strftime('%Y-%m-%d')
-        week_total = sum(t for _, t in self._storage.range_totals(week_start, today_s))
-        month = self._storage.month_counts(today_s[:7])
+        week_total = sum(t for _, t in self._storage.range_totals(week_start, today_s, kind='kbd'))
+        week_mouse = sum(t for _, t in self._storage.range_totals(week_start, today_s, kind='mouse'))
+        month = self._storage.month_counts(today_s[:7], kind='kbd')
+        month_mouse = sum(self._storage.month_counts(today_s[:7], kind='mouse').values())
         month_total = sum(month.values())
         peak = max(month.items(), key=lambda kv: kv[1]) if month else None
-        # 本周 TOP 10
+        # 本周 TOP 10（键鼠混排，名称可辨）
         wk = self._storage.range_key_counts(week_start, today_s)
         top = sorted(wk.items(), key=lambda kv: kv[1], reverse=True)[:10]
         self.trend.set_snapshot({
-            'today_total': self._storage.day_total(today_s),
+            'today_total': self._storage.day_total(today_s, kind='kbd'),
+            'today_mouse': self._storage.day_total(today_s, kind='mouse'),
             'week_total': week_total,
+            'week_mouse': week_mouse,
             'month_total': month_total,
+            'month_mouse': month_mouse,
             'peak': peak,
             'recent7': recent7,
-            'weekday': self._storage.weekday_totals(),
+            'recent7_mouse': recent7_mouse,
+            'weekday': self._storage.weekday_totals(kind='kbd'),
             'top10': [(self._vk_names.get(vk, f'0x{vk:02X}'), n) for vk, n in top],
         })
 
     def _refresh_calendar(self):
+        # 月历热力按键盘口径（鼠标量小且会染色失真）
         self.calendar.set_counts(
-            self._storage.month_counts(self.calendar.current_month_prefix()))
+            self._storage.month_counts(self.calendar.current_month_prefix(),
+                                       kind='kbd'))
 
     def _refresh_rank(self):
         counts = self._counts_for_range()
@@ -285,9 +299,9 @@ class MainWindow(QMainWindow):
     def refresh_views(self):
         self._refresh_floatbar()
         today_counts = self._storage.day_counts(self._today())
+        kbd_total = sum(n for vk, n in today_counts.items() if vk not in MOUSE_NAMES)
         mouse_total = sum(n for vk, n in today_counts.items() if vk in MOUSE_NAMES)
-        self.today_label.setText(
-            f"今日累计：{sum(today_counts.values())} 次（鼠标 {mouse_total}）")
+        self.today_label.setText(f"今日：键盘 {kbd_total} · 鼠标 {mouse_total}")
         idx = self.tabs.currentIndex()
         if idx == 0:
             self._refresh_heatmap()
@@ -299,15 +313,18 @@ class MainWindow(QMainWindow):
             self._refresh_rank()
 
     def _refresh_floatbar(self):
-        """浮窗数据与主窗口共用一次刷新时机（1s tick），今日数 + 近 7 天。"""
+        """浮窗数据与主窗口共用一次刷新时机（1s tick）。
+        口径：大数字与近 7 天柱 = 键盘；鼠标今日数小字另标。"""
         end = date.today()
         start = end - timedelta(days=6)
         totals = dict(self._storage.range_totals(
-            start.strftime('%Y-%m-%d'), end.strftime('%Y-%m-%d')))
+            start.strftime('%Y-%m-%d'), end.strftime('%Y-%m-%d'), kind='kbd'))
         week = [totals.get((start + timedelta(days=i)).strftime('%Y-%m-%d'), 0)
                 for i in range(7)]
-        self.floatbar.set_stats(self._storage.day_total(end.strftime('%Y-%m-%d')),
-                                week)
+        today_s = end.strftime('%Y-%m-%d')
+        self.floatbar.set_stats(self._storage.day_total(today_s, kind='kbd'),
+                                week,
+                                self._storage.day_total(today_s, kind='mouse'))
 
     def _tick(self):
         n = self._counter.ingest(self._hook.drain())
