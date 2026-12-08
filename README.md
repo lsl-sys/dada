@@ -1,0 +1,28 @@
+# 哒哒（dada）— 键盘敲击统计桌面小工具
+
+Windows x64 桌面小工具：后台统计每个按键的敲击次数，展示键盘热力图、
+7 天趋势、月度热力日历、热门按键排行；右下角像素风迷你浮窗 + 托盘常驻，
+支持开机自启。只记按键**次数**，不记录输入内容；数据全在本机、离线运行。
+
+## 运行
+
+- 解压即用：双击 `dist\dada\dada.exe`（无需装 Python）。
+- 开发模式：`D:\anaconda3\python.exe src\app\gui.py`（需先 `pip install PyQt6`；
+  导入 PyQt6 前必须先 `import src.app.qt_env`，见文件头注释）。
+
+## 界面
+
+- 主窗口：热力图 / 趋势视图 / 月历 / 按键排行四页签；顶栏可切 6 种键盘布局、
+  3 种统计范围、4 套浅色系配色，勾选开机自启。
+- 浮窗：今日敲击大数字 + 近 7 天迷你柱。**双击打开主窗，单击关闭主窗**，
+  右键菜单：打开主界面 / 隐藏浮窗 / 开机自启动 / 退出。
+- 托盘：显示主界面 / 浮窗（勾选显隐）/ 退出。
+
+## 打包
+
+`D:\anaconda3\python.exe 工具脚本\build_exe.py` → 产出 `dist\dada\`（onedir）。
+
+## 测试
+
+`D:\anaconda3\python.exe 测试脚本\test_m0_counter.py`
+`D:\anaconda3\python.exe 测试脚本\test_m1_gui.py`（13 项，全绿）

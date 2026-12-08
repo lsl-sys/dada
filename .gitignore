@@ -1,0 +1,14 @@
+# 构建与打包产物
+build/
+dist/
+# 运行时数据
+data/
+*.db
+# 测试沙箱
+sandbox/
+# Python
+__pycache__/
+*.pyc
+# 参考素材（含第三方源码与图片，仅本机参考，不对外发布）
+工程管理/参考资料/
+QuickStart.md
