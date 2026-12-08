@@ -44,4 +44,4 @@ Windows x64 桌面小工具：后台统计键盘每个按键的敲击次数与�
 ## 测试
 
 `D:\anaconda3\python.exe 测试脚本\test_m0_counter.py`
-`D:\anaconda3\python.exe 测试脚本\test_m1_gui.py`（13 项，全绿）
+`D:\anaconda3\python.exe 测试脚本\test_m1_gui.py`（15 项，全绿）
