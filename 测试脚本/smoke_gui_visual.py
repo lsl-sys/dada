@@ -33,14 +33,13 @@ class _NullHook:
 
 def seed(counter):
     """造 30 天假数据：今天重、越早越轻，让四个视图都有内容。"""
-    from src.driver.kbd_hook import (VK_MOUSE_L, VK_MOUSE_R, VK_MOUSE_M,
-                                     VK_MOUSE_WHEEL)
+    from src.driver.kbd_hook import VK_MOUSE_L, VK_MOUSE_R, VK_MOUSE_M
     random.seed(7)
     vks = [65, 83, 68, 70, 74, 75, 76, 32, 13, 8, 0xA0, 0xBB, 0xBD,
            0x30, 0x31, 0x32, 0x25, 0x27, 0x26, 0x28]
-    mouse_plan = [  # 鼠标四项各自的日量级（左键最多）
+    mouse_plan = [  # 鼠标三项各自的日量级（左键最多）
         (VK_MOUSE_L, 180, 520), (VK_MOUSE_R, 30, 140),
-        (VK_MOUSE_M, 4, 26), (VK_MOUSE_WHEEL, 90, 420),
+        (VK_MOUSE_M, 4, 26),
     ]
     today = datetime.now().replace(hour=12, minute=0, second=0, microsecond=0)
     ev = []

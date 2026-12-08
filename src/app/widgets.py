@@ -14,27 +14,24 @@ from PyQt6.QtGui import QColor, QFont, QPainter, QPen
 from PyQt6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QToolTip,
                                QVBoxLayout, QWidget)
 
-from src.driver.kbd_hook import (VK_MOUSE_L, VK_MOUSE_R, VK_MOUSE_M,
-                                 VK_MOUSE_WHEEL)
+from src.driver.kbd_hook import VK_MOUSE_L, VK_MOUSE_R, VK_MOUSE_M
 
 MOUSE_NAMES = {
     VK_MOUSE_L: '鼠标左键',
     VK_MOUSE_R: '鼠标右键',
     VK_MOUSE_M: '鼠标中键',
-    VK_MOUSE_WHEEL: '滚轮滚动',
 }
 MOUSE_VKS = tuple(MOUSE_NAMES)
 
 # 热力图右侧小鼠标的单元布局（单位制，随键盘 scale 缩放）：
-# 3.6 × 5.4 的小鼠标，左右键帽 + 滚轮条 + 中键小块
+# 3.6 × 5.4 的小鼠标，左右键帽 + 中键小块（滚轮只记按下，滚动不计）
 MOUSE_GAP_U = 1.2    # 与键盘的间距
 MOUSE_W_U = 3.6
 MOUSE_H_U = 5.4
 _MOUSE_CELLS = [
     # (x, y, w, h, vk, 短标签)
-    (0.20, 0.20, 1.35, 2.20, VK_MOUSE_L, 'L'),
-    (2.05, 0.20, 1.35, 2.20, VK_MOUSE_R, 'R'),
-    (1.57, 0.45, 0.46, 1.60, VK_MOUSE_WHEEL, ''),
+    (0.20, 0.20, 1.45, 2.20, VK_MOUSE_L, 'L'),
+    (1.95, 0.20, 1.45, 2.20, VK_MOUSE_R, 'R'),
     (1.37, 2.60, 0.86, 0.60, VK_MOUSE_M, 'M'),
 ]
 

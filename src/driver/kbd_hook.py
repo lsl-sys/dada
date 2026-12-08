@@ -19,26 +19,19 @@ WM_QUIT = 0x0012
 WM_LBUTTONDOWN = 0x0201
 WM_RBUTTONDOWN = 0x0204
 WM_MBUTTONDOWN = 0x0207
-WM_MOUSEWHEEL = 0x020A
 
 # 鼠标事件借用 vk 通道入库：取 ≥0x1000 的虚拟码，与真实键盘 VK（≤0xFE）永不冲突
+# 注：滚轮"滚动"不计数——高分辨率滚轮一次滑动发几十个小 delta 事件，计数严重虚高；
+# 只记中键（滚轮按下）的点击。
 VK_MOUSE_L = 0x1001
 VK_MOUSE_R = 0x1002
 VK_MOUSE_M = 0x1003
-VK_MOUSE_WHEEL = 0x1004
 
 _MOUSE_BUTTON_VK = {
     WM_LBUTTONDOWN: VK_MOUSE_L,
     WM_RBUTTONDOWN: VK_MOUSE_R,
     WM_MBUTTONDOWN: VK_MOUSE_M,
 }
-
-
-def wheel_ticks(mouse_data):
-    """WM_MOUSEWHEEL 的 mouseData 高 16 位是带符号 delta（一格 = 120）。
-    方向不计（上滚下滚都算滚了），高分辨率滚轮一次事件不足一格时按 1 格计。"""
-    delta = ctypes.c_int16(mouse_data >> 16).value
-    return max(1, abs(delta) // 120)
 
 user32 = ctypes.WinDLL('user32', use_last_error=True)
 kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
@@ -48,16 +41,6 @@ class KBDLLHOOKSTRUCT(ctypes.Structure):
     _fields_ = [
         ('vkCode', wintypes.DWORD),
         ('scanCode', wintypes.DWORD),
-        ('flags', wintypes.DWORD),
-        ('time', wintypes.DWORD),
-        ('dwExtraInfo', ctypes.c_size_t),
-    ]
-
-
-class MSLLHOOKSTRUCT(ctypes.Structure):
-    _fields_ = [
-        ('pt', wintypes.POINT),
-        ('mouseData', wintypes.DWORD),
         ('flags', wintypes.DWORD),
         ('time', wintypes.DWORD),
         ('dwExtraInfo', ctypes.c_size_t),
@@ -129,14 +112,8 @@ class KeyboardHook:
         if nCode == HC_ACTION:
             vk = _MOUSE_BUTTON_VK.get(wParam)
             if vk is not None:
-                # 鼠标没有连发，一次 DOWN 就是一次点击
+                # 鼠标没有连发，一次 DOWN 就是一次点击；滚轮滚动消息直接忽略
                 self._events.append((time.time(), vk))
-            elif wParam == WM_MOUSEWHEEL:
-                ms = ctypes.cast(lParam, ctypes.POINTER(MSLLHOOKSTRUCT)).contents
-                n = wheel_ticks(ms.mouseData)
-                ts = time.time()
-                for _ in range(n):
-                    self._events.append((ts, VK_MOUSE_WHEEL))
         return user32.CallNextHookEx(None, nCode, wParam, lParam)
 
     def _loop(self):
